@@ -59,7 +59,7 @@ export default function Categories() {
               <span>
                 {isCats
                   ? 'Complainants pick a category in the mobile app. The default department is suggested when the administrator assigns the complaint.'
-                  : 'Departments receive assigned complaints. The department email and the person in charge are emailed each time a complaint is assigned. Each department signs in with an account created under User accounts.'}
+                  : 'Departments receive assigned complaints. The department email and the person in charge are emailed each time a complaint is assigned. Create a department account for the person in charge under User accounts, using the same email: they can then add the rest of their staff in My team.'}
               </span>
             </div>
           </div>
@@ -263,7 +263,7 @@ function EditModal({ kind, item, departments, onClose, onSaved }) {
               <Field label="Person in charge" optional error={errors.personInCharge}>
                 <input className="input" value={form.personInCharge} onChange={set('personInCharge')} maxLength={100} />
               </Field>
-              <Field label="Person in charge email" optional hint="Also gets the assignment email." error={errors.personInChargeEmail}>
+              <Field label="Person in charge email" optional hint="Also gets the assignment email. The department account with this email is the person in charge: they can add their own staff in My team." error={errors.personInChargeEmail}>
                 <input className="input" type="email" value={form.personInChargeEmail} onChange={set('personInChargeEmail')} />
               </Field>
             </div>

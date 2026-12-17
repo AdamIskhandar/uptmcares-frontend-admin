@@ -1,7 +1,8 @@
-// Pop-ups for complaint actions: categorize, assign, transfer, change status, resolve (with proof) and reject.
+// Pop-ups for complaint actions: categorize, assign, transfer, change status, resolve (with proof), reject,
+// and give the complaint to a staff member of the department (person in charge or admin).
 import { useEffect, useRef, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
-import { categoryApi, complaintApi, departmentApi } from '../api/services';
+import { categoryApi, complaintApi, departmentApi, teamApi, userApi } from '../api/services';
 import useApi from '../hooks/useApi';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -402,6 +403,56 @@ export function RejectModal({ complaint, onClose, onDone }) {
       </fieldset>
       <Field label="Note to complainant" error={localError || error?.fieldErrors?.note}>
         <textarea className="textarea" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note so the complainant knows why." />
+      </Field>
+    </Modal>
+  );
+}
+
+// The department's person in charge (or an admin) gives the complaint to one staff member.
+// The list shows how many open complaints each person already has, to spread the work fairly.
+export function HandlerModal({ complaint, onClose, onDone }) {
+  const { isAdmin, user } = useAuth();
+  const deptId = complaint.department?._id || complaint.department;
+  const { data, loading } = useApi(
+    () =>
+      isAdmin
+        ? userApi.list({ role: 'department', department: deptId, isActive: 'true', limit: 100 }).then((r) => ({ data: r.data }))
+        : teamApi.list().then((r) => ({ data: r.data.members.filter((m) => m.isActive) })),
+    [isAdmin, deptId]
+  );
+  const current = complaint.handledBy?._id || complaint.handledBy || '';
+  const [picked, setPicked] = useState('');
+  const { busy, error, run } = useAction(onDone);
+  const people = (data || []).filter((m) => m._id !== current);
+
+  const save = () => {
+    const name = people.find((m) => m._id === picked)?.name || 'They';
+    run(() => complaintApi.setHandler(complaint._id, picked), `${name} is now handling ${complaint.complaintNo}.`);
+  };
+
+  return (
+    <Modal
+      title={complaint.handledBy ? 'Give to someone else' : 'Give to a staff member'}
+      description={`${complaint.department?.name || 'Department'} staff. They get a notification, and only they can update the complaint.`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+          <Button loading={busy} disabled={!picked} onClick={save}>Give to this person</Button>
+        </>
+      }
+    >
+      <FormError error={error} />
+      {complaint.handledBy?.name && <p className="small muted">Now handled by <strong>{complaint.handledBy.name}</strong>.</p>}
+      <Field label="Staff member" error={error?.fieldErrors?.user}>
+        <select className="select" value={picked} onChange={(e) => setPicked(e.target.value)} disabled={loading}>
+          <option value="" disabled>{loading ? 'Loading staff…' : people.length ? 'Choose a staff member' : 'No other active staff in this department'}</option>
+          {people.map((m) => (
+            <option key={m._id} value={m._id}>
+              {m.name}{m._id === user?._id ? ' (you)' : ''}{m.openCount != null ? ` · ${m.openCount} open` : ''}
+            </option>
+          ))}
+        </select>
       </Field>
     </Modal>
   );

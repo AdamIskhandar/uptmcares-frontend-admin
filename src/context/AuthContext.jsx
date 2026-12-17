@@ -51,6 +51,8 @@ export function AuthProvider({ children }) {
       updateToken: tokenStore.set,
       isAdmin: user?.role === ROLES.ADMIN,
       isDepartment: user?.role === ROLES.DEPARTMENT,
+      // The department's person in charge: can manage the team and give complaints to staff
+      isPic: user?.role === ROLES.DEPARTMENT && Boolean(user?.isPic),
     }),
     [user, loading, login, logout]
   );

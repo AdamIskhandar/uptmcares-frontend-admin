@@ -407,3 +407,28 @@ a.list-item:hover { background: var(--surface-2); }
   .hbar { grid-template-columns: 90px 1fr 36px; }
   .vbars, .vlabels { gap: 6px; }
 }
+
+/* Who is handling a complaint inside the department (claim / release / give to) */
+.handler-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 18px; padding: 12px 14px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+}
+.handler-bar .grow { flex: 1 1 260px; min-width: 0; }
+.handler-bar.free { background: var(--warn-soft); border-color: #fde68a; color: #78350f; }
+.handler-bar.mine { background: var(--brand-soft); border-color: var(--brand-border); }
+.handler-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--brand);
+}
+.handler-bar.free .handler-icon { color: var(--warn); }
+
+/* "Mine / Not claimed / Everyone" switch above the department's complaint list */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+.segmented button {
+  border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; font: inherit; font-size: 13px;
+  font-weight: 600; color: var(--muted); cursor: pointer; min-height: 32px;
+}
+.segmented button[aria-pressed='true'] { background: var(--surface); color: var(--brand); box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
+.segmented button:hover:not([aria-pressed='true']) { color: var(--ink); }
+.claim-free { color: var(--warn); font-weight: 600; }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Bell, Inbox, LayoutDashboard, ListChecks, Menu, Tag, UserCircle2, Users } from 'lucide-react';
+import { BarChart3, Bell, Inbox, LayoutDashboard, ListChecks, Menu, Tag, UserCircle2, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../utils/constants';
 import { initials } from '../utils/format';
@@ -23,8 +23,11 @@ const DEPT_NAV = [
   { to: '/notifications', label: 'Notifications', icon: Bell },
 ];
 
+// The department's person in charge also manages its staff accounts
+const PIC_NAV = [...DEPT_NAV.slice(0, 2), { to: '/team', label: 'My team', icon: UsersRound }, ...DEPT_NAV.slice(2)];
+
 export default function Layout() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isPic, logout } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -32,8 +35,9 @@ export default function Layout() {
   // Close the mobile menu after moving to another page
   useEffect(() => setNavOpen(false), [location.pathname]);
 
-  const items = isAdmin ? ADMIN_NAV : DEPT_NAV;
-  const roleLine = isAdmin ? ROLE_LABELS.admin : user?.department?.name || 'Department';
+  const items = isAdmin ? ADMIN_NAV : isPic ? PIC_NAV : DEPT_NAV;
+  const deptName = user?.department?.name || 'Department';
+  const roleLine = isAdmin ? ROLE_LABELS.admin : isPic ? `${deptName} · Person in charge` : deptName;
 
   const signOut = () => {
     logout();

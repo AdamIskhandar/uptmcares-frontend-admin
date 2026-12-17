@@ -37,6 +37,10 @@ export const complaintApi = {
     return body(client.patch(`/complaints/${id}/resolve`, form, { timeout: 60000 }));
   },
   respond: (id, message) => body(client.post(`/complaints/${id}/responses`, { message })),
+  // Department staff: take a complaint, give it back, or (person in charge / admin) give it to someone
+  claim: (id) => body(client.patch(`/complaints/${id}/claim`)),
+  release: (id) => body(client.patch(`/complaints/${id}/release`)),
+  setHandler: (id, user) => body(client.patch(`/complaints/${id}/handler`, { user })),
   reject: (id, reason, note) => body(client.patch(`/complaints/${id}/reject`, { reason, note })),
 };
 
@@ -45,6 +49,13 @@ export const userApi = {
   create: (data) => body(client.post('/users', clean(data))),
   update: (id, data) => body(client.put(`/users/${id}`, data)),
   setStatus: (id, isActive) => body(client.patch(`/users/${id}/status`, { isActive })),
+};
+
+// "My team": only for a department's person in charge
+export const teamApi = {
+  list: () => body(client.get('/team')),
+  add: (data) => body(client.post('/team', clean(data))),
+  setStatus: (id, isActive) => body(client.patch(`/team/${id}/status`, { isActive })),
 };
 
 export const departmentApi = {

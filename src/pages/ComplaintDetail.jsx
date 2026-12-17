@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowRightLeft, Ban, CheckCircle2, FileText, PlayCircle, RotateCcw, Send, Tag, UserCheck, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Ban, CheckCircle2, FileText, Hand, PlayCircle, RotateCcw, Send, Tag, Undo2, UserCheck, UserRoundCheck, XCircle } from 'lucide-react';
 import { complaintApi } from '../api/services';
 import { fileUrl } from '../api/client';
 import useApi from '../hooks/useApi';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PageHeader } from '../components/Layout';
-import { Button, EmptyState, ErrorState, Field, Loading, Stars, StatusBadge } from '../components/ui';
-import { AssignModal, CategorizeModal, RejectModal, ResolveModal, StatusModal, TransferModal } from '../components/ComplaintModals';
+import { Button, ConfirmDialog, EmptyState, ErrorState, Field, Loading, Stars, StatusBadge } from '../components/ui';
+import { AssignModal, CategorizeModal, HandlerModal, RejectModal, ResolveModal, StatusModal, TransferModal } from '../components/ComplaintModals';
 import { ROLE_LABELS, STAFF_TYPE_LABELS, STATUS } from '../utils/constants';
 import { formatDateTime, formatDays, formatSize, initials, timeAgo } from '../utils/format';
 
 export default function ComplaintDetail() {
   const { id } = useParams();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isPic, user } = useAuth();
   const navigate = useNavigate();
   const { data: c, loading, error, reload, setData } = useApi(() => complaintApi.get(id), [id]);
 
@@ -28,7 +28,7 @@ export default function ComplaintDetail() {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const [modal, setModal] = useState(null); // 'categorize' | 'assign' | 'transfer' | 'reject' | 'resolve' | { status }
+  const [modal, setModal] = useState(null); // 'categorize' | 'assign' | 'transfer' | 'reject' | 'resolve' | 'handler' | 'release' | { status }
   const listLabel = isAdmin ? 'All complaints' : 'Assigned complaints';
 
   const header = (
@@ -68,6 +68,11 @@ export default function ComplaintDetail() {
     reload(true);
   };
 
+  // Who may work on it: admins always; department staff only when it is theirs or nobody has claimed it
+  const handlerId = c.handledBy?._id || c.handledBy || null;
+  const mine = Boolean(handlerId) && handlerId === user?._id;
+  const work = { mine, canWork: isAdmin || !handlerId || mine, canOverride: isAdmin || isPic };
+
   return (
     <>
       {header}
@@ -83,8 +88,9 @@ export default function ComplaintDetail() {
                 {c.complaintNo} · Submitted {formatDateTime(c.createdAt)}
               </p>
             </div>
-            <Actions c={c} isAdmin={isAdmin} open={setModal} />
+            <Actions c={c} isAdmin={isAdmin} work={work} open={setModal} />
           </div>
+          <HandlerBar c={c} isAdmin={isAdmin} work={work} open={setModal} onClaimed={(data) => setData(() => data)} />
         </section>
 
         <ReopenedAlert c={c} />
@@ -119,6 +125,21 @@ export default function ComplaintDetail() {
                       {c.department && c.autoAssigned && <div className="cell-sub">Assigned automatically by category</div>}
                     </dd>
                   </div>
+                  {c.department && (
+                    <div>
+                      <dt>Handled by</dt>
+                      <dd>
+                        {c.handledBy?.name ? (
+                          <>
+                            {c.handledBy.name}{mine && <span className="subtle"> (you)</span>}
+                            {c.claimedAt && <div className="cell-sub">Since {formatDateTime(c.claimedAt)}</div>}
+                          </>
+                        ) : (
+                          <span className="subtle">Nobody yet</span>
+                        )}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Submitted by</dt>
                     <dd>
@@ -144,7 +165,7 @@ export default function ComplaintDetail() {
 
             {c.resolutions?.length > 0 && <Resolution c={c} />}
 
-            <Responses c={c} onSent={() => reload(true)} />
+            <Responses c={c} work={work} onSent={() => reload(true)} />
           </div>
 
           <div className="stack" style={{ gap: 24 }}>
@@ -192,14 +213,19 @@ export default function ComplaintDetail() {
       {modal === 'reject' && <RejectModal complaint={c} onClose={() => setModal(null)} onDone={done} />}
       {modal === 'resolve' && <ResolveModal complaint={c} onClose={() => setModal(null)} onDone={done} />}
       {modal?.status && <StatusModal complaint={c} next={modal.status} onClose={() => setModal(null)} onDone={done} />}
+      {modal === 'handler' && <HandlerModal complaint={c} onClose={() => setModal(null)} onDone={done} />}
+      {modal === 'release' && <ReleaseDialog c={c} mine={mine} onClose={() => setModal(null)} onDone={done} />}
     </>
   );
 }
 
 // The buttons shown depend on the user's role and the complaint's current status
-function Actions({ c, isAdmin, open }) {
+function Actions({ c, isAdmin, work, open }) {
   const s = c.status;
   const buttons = [];
+  // Someone else in the department is handling it: only they can update it (HandlerBar explains why)
+  const blocked = !work.canWork;
+  const unclaimed = !isAdmin && !c.handledBy && [STATUS.ASSIGNED, STATUS.IN_PROGRESS].includes(s);
 
   if (isAdmin && [STATUS.SUBMITTED, STATUS.ASSIGNED].includes(s)) {
     buttons.push(<button key="rej" type="button" className="btn btn-danger-outline" onClick={() => open('reject')}><Ban size={16} aria-hidden /> Reject</button>);
@@ -213,14 +239,18 @@ function Actions({ c, isAdmin, open }) {
       </button>
     );
   }
-  if (s === STATUS.ASSIGNED) {
-    buttons.push(<button key="start" type="button" className="btn btn-primary" onClick={() => open({ status: STATUS.IN_PROGRESS })}><PlayCircle size={16} aria-hidden /> Start work</button>);
+  if (s === STATUS.ASSIGNED && !blocked) {
+    buttons.push(
+      <button key="start" type="button" className="btn btn-primary" onClick={() => open({ status: STATUS.IN_PROGRESS })}>
+        <PlayCircle size={16} aria-hidden /> {unclaimed ? 'Claim and start work' : 'Start work'}
+      </button>
+    );
   }
-  if (s === STATUS.IN_PROGRESS) {
+  if (s === STATUS.IN_PROGRESS && !blocked) {
     buttons.push(<button key="res" type="button" className="btn btn-primary" onClick={() => open('resolve')}><CheckCircle2 size={16} aria-hidden /> Mark as resolved</button>);
   }
   // A department can pass a complaint that isn't theirs to the right department
-  if (!isAdmin && [STATUS.ASSIGNED, STATUS.IN_PROGRESS].includes(s)) {
+  if (!isAdmin && [STATUS.ASSIGNED, STATUS.IN_PROGRESS].includes(s) && (!blocked || work.canOverride)) {
     buttons.unshift(
       <button key="transfer" type="button" className="btn btn-secondary" onClick={() => open('transfer')}>
         <ArrowRightLeft size={16} aria-hidden /> Transfer
@@ -237,6 +267,86 @@ function Actions({ c, isAdmin, open }) {
     return note ? <p className="small muted" style={{ alignSelf: 'center' }}>{note}</p> : null;
   }
   return <div className="row" style={{ gap: 10 }}>{buttons}</div>;
+}
+
+// Who is handling the complaint inside the department, with Claim / Release / Give to buttons.
+// One person per complaint, so two staff never work on the same one.
+function HandlerBar({ c, isAdmin, work, open, onClaimed }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const open_ = [STATUS.ASSIGNED, STATUS.IN_PROGRESS].includes(c.status);
+  if (!c.department || (!open_ && !c.handledBy)) return null;
+
+  const claim = async () => {
+    setBusy(true);
+    try {
+      const res = await complaintApi.claim(c._id);
+      toast('You are now handling this complaint.');
+      onClaimed(res.data);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const name = c.handledBy?.name;
+  let text;
+  if (!open_) text = <>Handled by <strong>{name}</strong></>;
+  else if (!name) text = <><strong>Nobody is handling this yet.</strong> {isAdmin ? 'Department staff claim it, or you can give it to someone.' : 'Claim it so the rest of the team knows you are on it.'}</>;
+  else if (work.mine) text = <><strong>You are handling this complaint.</strong> Only you can update it.</>;
+  else text = <><strong>{name} is handling this complaint.</strong> {work.canOverride ? 'You can give it to someone else if needed.' : 'Only they can update it. Ask your person in charge if it needs someone else.'}</>;
+
+  return (
+    <div className={`handler-bar${!name && open_ ? ' free' : work.mine ? ' mine' : ''}`}>
+      <span className="handler-icon" aria-hidden>{name ? <UserRoundCheck size={18} /> : <Hand size={18} />}</span>
+      <p className="small grow">{text}</p>
+      {open_ && (
+        <div className="row" style={{ gap: 8 }}>
+          {!name && !isAdmin && (
+            <Button className="btn-primary btn-sm" loading={busy} onClick={claim}><Hand size={15} aria-hidden /> Claim</Button>
+          )}
+          {name && (work.mine || work.canOverride) && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => open('release')}><Undo2 size={15} aria-hidden /> Release</button>
+          )}
+          {work.canOverride && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => open('handler')}>
+              <UserCheck size={15} aria-hidden /> {name ? 'Give to someone else' : 'Give to someone'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReleaseDialog({ c, mine, onClose, onDone }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const release = async () => {
+    setBusy(true);
+    try {
+      await complaintApi.release(c._id);
+      toast('Released. Anyone in the department can claim it now.');
+      onDone();
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <ConfirmDialog
+      title={mine ? 'Release this complaint?' : `Take this complaint off ${c.handledBy?.name}?`}
+      confirmLabel="Release"
+      loading={busy}
+      onConfirm={release}
+      onClose={onClose}
+    >
+      {mine
+        ? 'You will stop handling it, and anyone in your department can claim it. Its status and messages stay as they are.'
+        : `${c.handledBy?.name} will stop handling it and gets a notification. Anyone in the department can then claim it.`}
+    </ConfirmDialog>
+  );
 }
 
 // Shown while a complaint is back In Progress because the complainant said it is not fixed
@@ -312,15 +422,16 @@ function Evidence({ files }) {
   );
 }
 
-function Responses({ c, onSent }) {
+function Responses({ c, work, onSent }) {
   const toast = useToast();
   const { isDepartment } = useAuth();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const canReply =
-    ![STATUS.CLOSED, STATUS.REJECTED].includes(c.status) && !(isDepartment && c.status === STATUS.SUBMITTED);
+  const chatOpen = ![STATUS.CLOSED, STATUS.REJECTED].includes(c.status) && !(isDepartment && c.status === STATUS.SUBMITTED);
+  // Department: the person handling it (or the person in charge, or anyone while it is unclaimed)
+  const canReply = chatOpen && (work.canWork || work.canOverride);
 
   const send = async (e) => {
     e.preventDefault();
@@ -376,6 +487,9 @@ function Responses({ c, onSent }) {
         )}
         {!canReply && [STATUS.CLOSED, STATUS.REJECTED].includes(c.status) && (
           <p className="small subtle">The chat is closed because this complaint is {c.status.toLowerCase()}.</p>
+        )}
+        {chatOpen && !canReply && (
+          <p className="small subtle">Only {c.handledBy?.name || 'the staff member handling it'} can write to the complainant.</p>
         )}
         {canReply && (
           <form onSubmit={send} className="stack" style={{ gap: 10 }}>

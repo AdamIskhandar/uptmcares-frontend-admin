@@ -18,6 +18,7 @@ import Categories from './pages/Categories';
 import Reports from './pages/Reports';
 import Notifications from './pages/Notifications';
 import Profile from './pages/Profile';
+import Team from './pages/Team';
 import NotFound from './pages/NotFound';
 
 // "/" shows a different dashboard for each role
@@ -46,6 +47,8 @@ export default function App() {
 								<Route path="complaints/:id" element={<ComplaintDetail />} />
 								<Route path="notifications" element={<Notifications />} />
 								<Route path="profile" element={<Profile />} />
+								{/* Department person in charge (the page checks this itself) */}
+								<Route path="team" element={<Team />} />
 
 								{/* Admin only */}
 								<Route element={<ProtectedRoute roles={[ROLES.ADMIN]} />}>

@@ -12,7 +12,7 @@ import { formatDate } from '../utils/format';
 const PAGE_SIZE = 10;
 
 export default function Complaints() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
@@ -21,6 +21,8 @@ export default function Complaints() {
   const category = params.get('category') || '';
   const department = params.get('department') || '';
   const sort = params.get('sort') || '';
+  // Department staff: '' everyone's, 'me' the ones I am handling, 'none' nobody has claimed yet
+  const handler = isAdmin ? '' : params.get('handler') || '';
   const page = Number(params.get('page')) || 1;
   const [search, setSearch] = useState(params.get('search') || '');
   const q = useDebounced(search.trim());
@@ -39,8 +41,8 @@ export default function Complaints() {
   }, [q]);
 
   const { data, meta, loading, error, reload } = useApi(
-    () => complaintApi.list({ status, category, department, sort, search: q, page, limit: PAGE_SIZE }),
-    [status, category, department, sort, q, page]
+    () => complaintApi.list({ status, category, department, handler, sort, search: q, page, limit: PAGE_SIZE }),
+    [status, category, department, handler, sort, q, page]
   );
   const { data: categories } = useApi(() => categoryApi.list(true), []);
   const { data: departments } = useApi(() => (isAdmin ? departmentApi.list(true) : Promise.resolve({ data: [] })), [isAdmin]);
@@ -53,10 +55,10 @@ export default function Complaints() {
     return [{ value: '', label: 'All', count: all }, ...statuses.map((s) => ({ value: s, label: s, count: counts[s] || 0 }))];
   }, [isAdmin, meta]);
 
-  const hasFilters = Boolean(category || department || q);
+  const hasFilters = Boolean(category || department || handler || q);
   const clearFilters = () => {
     setSearch('');
-    update({ category: '', department: '', search: '' });
+    update({ category: '', department: '', handler: '', search: '' });
   };
 
   return (
@@ -82,6 +84,22 @@ export default function Complaints() {
               </button>
             ))}
           </div>
+
+          {!isAdmin && (
+            <div className="filters" style={{ paddingBottom: 0 }}>
+              <div className="segmented" role="group" aria-label="Whose complaints">
+                {[
+                  { value: '', label: 'Everyone' },
+                  { value: 'me', label: 'Mine' },
+                  { value: 'none', label: 'Not claimed' },
+                ].map((o) => (
+                  <button key={o.label} type="button" aria-pressed={handler === o.value} onClick={() => update({ handler: o.value })}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="filters">
             <div className="field grow">
@@ -140,7 +158,7 @@ export default function Complaints() {
                     <th scope="col">Complaint</th>
                     <th scope="col">Category</th>
                     <th scope="col">Complainant</th>
-                    {isAdmin && <th scope="col">Department</th>}
+                    <th scope="col">{isAdmin ? 'Department' : 'Handled by'}</th>
                     <th scope="col">Status</th>
                     <th scope="col">Submitted</th>
                   </tr>
@@ -159,14 +177,21 @@ export default function Complaints() {
                         {c.complainant?.name || '—'}
                         <div className="cell-sub">{STAFF_TYPE_LABELS[c.complainant?.staffType] || ROLE_LABELS[c.complainant?.role] || ''}</div>
                       </td>
-                      {isAdmin && <td>{c.department?.name || <span className="subtle">Not assigned</span>}</td>}
+                      {isAdmin ? (
+                        <td>
+                          {c.department?.name || <span className="subtle">Not assigned</span>}
+                          {c.department && <div className="cell-sub">{c.handledBy?.name || 'Not claimed'}</div>}
+                        </td>
+                      ) : (
+                        <td><Handler c={c} me={user?._id} /></td>
+                      )}
                       <td><StatusBadge status={c.status} /></td>
                       <td style={{ whiteSpace: 'nowrap' }}>{formatDate(c.createdAt)}</td>
                     </tr>
                   ))}
                   {loading && !data && [1, 2, 3, 4].map((i) => (
                     <tr key={i}>
-                      <td colSpan={isAdmin ? 6 : 5}><div className="skeleton" style={{ height: 20 }} /></td>
+                      <td colSpan={6}><div className="skeleton" style={{ height: 20 }} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -178,4 +203,11 @@ export default function Complaints() {
       </div>
     </>
   );
+}
+
+// Department view: who is handling it, "You", or "Not claimed" for open complaints nobody has taken
+function Handler({ c, me }) {
+  if (c.handledBy?._id === me) return <strong>You</strong>;
+  if (c.handledBy?.name) return c.handledBy.name;
+  return [STATUS.ASSIGNED, STATUS.IN_PROGRESS].includes(c.status) ? <span className="claim-free">Not claimed</span> : <span className="subtle">—</span>;
 }
