@@ -3,6 +3,7 @@ import { BarChart3, FileSpreadsheet, FileText } from 'lucide-react';
 import { categoryApi, departmentApi, reportApi } from '../api/services';
 import useApi from '../hooks/useApi';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import { PageHeader } from '../components/Layout';
 import { Button, EmptyState, ErrorState, Loading } from '../components/ui';
 import { formatDays } from '../utils/format';
@@ -16,8 +17,10 @@ const monthEnd = (m) => {
   return `${m}-${String(last).padStart(2, '0')}`;
 };
 
+// Admins: every department. Department accounts: their own department only (the API enforces this).
 export default function Reports() {
   const toast = useToast();
+  const { isAdmin, user } = useAuth();
   const [f, setF] = useState({ from: '', to: '', category: '', department: '' });
   const [exporting, setExporting] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -29,7 +32,7 @@ export default function Reports() {
     [f.from, f.to, f.category, f.department]
   );
   const { data: categories } = useApi(() => categoryApi.list(true), []);
-  const { data: departments } = useApi(() => departmentApi.list(true), []);
+  const { data: departments } = useApi(() => (isAdmin ? departmentApi.list(true) : Promise.resolve({ data: [] })), [isAdmin]);
 
   const download = async (format) => {
     setExporting(format);
@@ -47,7 +50,10 @@ export default function Reports() {
 
   return (
     <>
-      <PageHeader title="Reports" sub="Complaint volume and resolution performance">
+      <PageHeader
+        title="Reports"
+        sub={isAdmin ? 'Complaint volume and resolution performance' : `${user?.department?.name || 'Your department'}: complaint volume and how your team resolved them`}
+      >
         <Button className="btn-secondary" loading={exporting === 'pdf'} disabled={Boolean(exporting) || rangeError} onClick={() => download('pdf')}>
           <FileText size={18} aria-hidden /> Export PDF
         </Button>
@@ -73,6 +79,7 @@ export default function Reports() {
                 {categories?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
               </select>
             </div>
+            {isAdmin && (
             <div className="field">
               <label htmlFor="r-dept">Department</label>
               <select id="r-dept" className="select" value={f.department} onChange={set('department')}>
@@ -80,6 +87,7 @@ export default function Reports() {
                 {departments?.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
               </select>
             </div>
+            )}
             {hasFilters && (
               <button type="button" className="btn btn-secondary" onClick={() => setF({ from: '', to: '', category: '', department: '' })}>
                 Reset
@@ -108,7 +116,10 @@ export default function Reports() {
 }
 
 function Report({ data }) {
-  const { summary, byMonth, byCategory, byDepartment } = data;
+  const { summary, byMonth, byCategory, byDepartment, byStaff } = data;
+  // One department (a department account, or an admin who picked one): show each staff member instead
+  const groups = byStaff || byDepartment;
+  const groupLabel = byStaff ? 'Staff member' : 'Department';
   if (!summary.total) {
     return (
       <div className="card">
@@ -126,7 +137,7 @@ function Report({ data }) {
       <section className="stats" aria-label="Summary">
         <Kpi label="Total complaints" value={summary.total} />
         <Kpi label="Resolved" value={summary.resolved} />
-        <Kpi label="Resolution rate" value={`${summary.resolutionRate}%`} note="Rejected complaints are not counted" />
+        <Kpi label="Resolution rate" value={summary.resolutionRate != null ? `${summary.resolutionRate}%` : '—'} note="Rejected complaints are not counted" />
         <Kpi label="Average time to resolve" value={summary.avgResolutionDays != null ? formatDays(summary.avgResolutionDays) : '—'} small />
         <Kpi label="Still open" value={summary.open} />
         <Kpi label="Average rating" value={summary.avgRating != null ? `${summary.avgRating} / 5` : '—'} />
@@ -166,12 +177,15 @@ function Report({ data }) {
       </div>
 
       <section className="card" aria-labelledby="per-dept">
-        <div className="card-head"><h2 id="per-dept">Performance by department</h2></div>
+        <div className="card-head">
+          <h2 id="per-dept">Performance by {byStaff ? 'staff' : 'department'}</h2>
+          {byStaff && <span className="small muted">Grouped by who handled each complaint</span>}
+        </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">Department</th>
+                <th scope="col">{groupLabel}</th>
                 <th scope="col" className="num">Received</th>
                 <th scope="col" className="num">Resolved</th>
                 <th scope="col" className="num">Open</th>
@@ -180,7 +194,7 @@ function Report({ data }) {
               </tr>
             </thead>
             <tbody>
-              {byDepartment.map((d) => (
+              {groups.map((d) => (
                 <tr key={d.id || d.name}>
                   <td style={{ fontWeight: 600 }}>{d.name}</td>
                   <td className="num">{d.received}</td>

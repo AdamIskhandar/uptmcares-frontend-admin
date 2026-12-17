@@ -20,6 +20,7 @@ const ADMIN_NAV = [
 const DEPT_NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/complaints', label: 'Assigned complaints', icon: Inbox },
+  { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/notifications', label: 'Notifications', icon: Bell },
 ];
 

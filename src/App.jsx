@@ -49,12 +49,13 @@ export default function App() {
 								<Route path="profile" element={<Profile />} />
 								{/* Department person in charge (the page checks this itself) */}
 								<Route path="team" element={<Team />} />
+								{/* Admin: all departments. Department: its own department only */}
+								<Route path="reports" element={<Reports />} />
 
 								{/* Admin only */}
 								<Route element={<ProtectedRoute roles={[ROLES.ADMIN]} />}>
 									<Route path="users" element={<Users />} />
 									<Route path="categories" element={<Categories />} />
-									<Route path="reports" element={<Reports />} />
 								</Route>
 								<Route path="*" element={<NotFound />} />
 							</Route>
