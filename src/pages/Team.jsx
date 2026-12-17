@@ -1,4 +1,5 @@
-// "My team": the department's person in charge (PIC) adds and manages the staff of their own department.
+// "My team": the department's person in charge (PIC) adds and manages the staff of their own department:
+// add, edit, reset password, deactivate, and open the complaints each person is handling.
 // Each staff member signs in with their own account, claims complaints, and only they can update them.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -14,7 +15,8 @@ import { formatDate, initials, plural, timeAgo } from '../utils/format';
 export default function Team() {
   const { isPic, user: me } = useAuth();
   const toast = useToast();
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null); // {} = add new, member = edit
+  const [resetting, setResetting] = useState(null);
   const [toggling, setToggling] = useState(null);
   const [busy, setBusy] = useState(false);
   const { data, loading, error, reload } = useApi(() => (isPic ? teamApi.list() : Promise.resolve({ data: null })), [isPic]);
@@ -33,6 +35,19 @@ export default function Team() {
       </>
     );
   }
+
+  const resetPassword = async () => {
+    setBusy(true);
+    try {
+      const res = await teamApi.resetPassword(resetting._id);
+      toast(`${res.message}.`);
+      setResetting(null);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggle = async () => {
     setBusy(true);
@@ -53,7 +68,7 @@ export default function Team() {
   return (
     <>
       <PageHeader title="My team" sub={data?.department?.name ? `${data.department.name} staff accounts` : 'Your department staff'}>
-        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+        <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
           <Plus size={18} aria-hidden /> Add staff
         </button>
       </PageHeader>
@@ -86,7 +101,7 @@ export default function Team() {
 
             <section className="card">
               {members.length === 0 ? (
-                <EmptyState icon={UsersRound} title="No staff yet" action={<button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add staff</button>} />
+                <EmptyState icon={UsersRound} title="No staff yet" action={<button type="button" className="btn btn-primary" onClick={() => setEditing({})}>Add staff</button>} />
               ) : (
                 <div className="table-wrap">
                   <table className="table">
@@ -115,9 +130,11 @@ export default function Team() {
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
                             {m.openCount ? (
-                              <span className="row" style={{ gap: 6 }}><Hand size={15} aria-hidden /> {plural(m.openCount, 'open complaint')}</span>
+                              <Link to={complaintsOf(m)} className="btn-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                                <Hand size={15} aria-hidden /> {plural(m.openCount, 'open complaint')}
+                              </Link>
                             ) : (
                               <span className="subtle">None</span>
                             )}
@@ -131,6 +148,11 @@ export default function Team() {
                           </td>
                           <td>
                             <div className="actions">
+                              <Link to={complaintsOf(m)} className="btn-link">Complaints</Link>
+                              <button type="button" className="btn-link" onClick={() => setEditing(m)}>Edit</button>
+                              {m._id !== me._id && m.isActive && (
+                                <button type="button" className="btn-link" onClick={() => setResetting(m)}>Reset password</button>
+                              )}
                               {m._id !== me._id && (
                                 <button type="button" className={`btn-link${m.isActive ? ' danger' : ''}`} onClick={() => setToggling(m)}>
                                   {m.isActive ? 'Deactivate' : 'Activate'}
@@ -149,15 +171,28 @@ export default function Team() {
         )}
       </div>
 
-      {adding && (
-        <AddStaffModal
+      {editing && (
+        <StaffModal
+          member={editing._id ? editing : null}
+          isSelf={editing._id === me._id}
           deptName={data?.department?.name}
-          onClose={() => setAdding(false)}
+          onClose={() => setEditing(null)}
           onSaved={() => {
-            setAdding(false);
+            setEditing(null);
             reload(true);
           }}
         />
+      )}
+      {resetting && (
+        <ConfirmDialog
+          title={`Reset ${resetting.name}'s password?`}
+          confirmLabel="Reset and email"
+          loading={busy}
+          onConfirm={resetPassword}
+          onClose={() => setResetting(null)}
+        >
+          A new temporary password is emailed to {resetting.email}. Their old password stops working, and they choose a new one at their next sign-in.
+        </ConfirmDialog>
       )}
       {toggling && (
         <ConfirmDialog
@@ -177,9 +212,14 @@ export default function Team() {
   );
 }
 
-function AddStaffModal({ deptName, onClose, onSaved }) {
+// The complaints list filtered to one staff member (the status tabs there split open and finished ones)
+const complaintsOf = (m) => `/complaints?${new URLSearchParams({ handler: m._id, staff: m.name })}`;
+
+// Add a staff member, or edit one (name, email, phone)
+function StaffModal({ member, isSelf, deptName, onClose, onSaved }) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', email: '', phone: '' });
+  const isNew = !member;
+  const [form, setForm] = useState({ name: member?.name || '', email: member?.email || '', phone: member?.phone || '' });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -197,8 +237,15 @@ function AddStaffModal({ deptName, onClose, onSaved }) {
     setBusy(true);
     try {
       const email = form.email.trim().toLowerCase();
-      await teamApi.add({ name: form.name.trim(), email, phone: form.phone.trim() || undefined });
-      toast(`${form.name.trim()} added. A temporary password was emailed to ${email}.`);
+      if (isNew) {
+        await teamApi.add({ name: form.name.trim(), email, phone: form.phone.trim() || undefined });
+        toast(`${form.name.trim()} added. A temporary password was emailed to ${email}.`);
+      } else {
+        const changes = { name: form.name.trim(), phone: form.phone.trim() };
+        if (!isSelf) changes.email = email;
+        await teamApi.update(member._id, changes);
+        toast('Changes saved.');
+      }
       onSaved();
     } catch (err) {
       setErrors(err.fieldErrors || {});
@@ -210,13 +257,13 @@ function AddStaffModal({ deptName, onClose, onSaved }) {
 
   return (
     <Modal
-      title="Add staff"
-      description={`Creates a ${deptName || 'department'} account. They can claim and work on this department's complaints.`}
+      title={isNew ? 'Add staff' : `Edit ${member.name}`}
+      description={isNew ? `Creates a ${deptName || 'department'} account. They can claim and work on this department's complaints.` : undefined}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <Button type="submit" form="staff-form" loading={busy}>Add staff</Button>
+          <Button type="submit" form="staff-form" loading={busy}>{isNew ? 'Add staff' : 'Save changes'}</Button>
         </>
       }
     >
@@ -225,8 +272,18 @@ function AddStaffModal({ deptName, onClose, onSaved }) {
         <Field label="Full name" error={errors.name}>
           <input className="input" value={form.name} onChange={set('name')} maxLength={100} placeholder="e.g. Ali bin Ahmad" />
         </Field>
-        <Field label="Email" error={errors.email} hint="A temporary password is emailed here. They change it at first sign-in.">
-          <input className="input" type="email" value={form.email} onChange={set('email')} placeholder="ali@uptm.edu.my" />
+        <Field
+          label="Email"
+          error={errors.email}
+          hint={
+            isSelf
+              ? 'Your email makes you the person in charge, so only the administrator can change it.'
+              : isNew
+                ? 'A temporary password is emailed here. They change it at first sign-in.'
+                : 'They sign in with this email.'
+          }
+        >
+          <input className="input" type="email" value={form.email} onChange={set('email')} placeholder="ali@uptm.edu.my" disabled={isSelf} />
         </Field>
         <Field label="Phone" optional error={errors.phone}>
           <input className="input" type="tel" value={form.phone} onChange={set('phone')} placeholder="03-1234 5678" />

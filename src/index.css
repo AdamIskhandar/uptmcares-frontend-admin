@@ -432,3 +432,13 @@ a.list-item:hover { background: var(--surface-2); }
 .segmented button[aria-pressed='true'] { background: var(--surface); color: var(--brand); box-shadow: 0 1px 2px rgba(15, 23, 42, .08); }
 .segmented button:hover:not([aria-pressed='true']) { color: var(--ink); }
 .claim-free { color: var(--warn); font-weight: 600; }
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px;
+  background: var(--brand-soft); border: 1px solid var(--brand-border); color: var(--brand); font-size: 13px;
+}
+.filter-chip button {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer;
+}
+.filter-chip button:hover { background: var(--surface); }
+.actions .btn-link { white-space: nowrap; }

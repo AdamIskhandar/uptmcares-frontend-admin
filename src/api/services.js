@@ -55,6 +55,8 @@ export const userApi = {
 export const teamApi = {
   list: () => body(client.get('/team')),
   add: (data) => body(client.post('/team', clean(data))),
+  update: (id, data) => body(client.put(`/team/${id}`, data)),
+  resetPassword: (id) => body(client.post(`/team/${id}/reset-password`)),
   setStatus: (id, isActive) => body(client.patch(`/team/${id}/status`, { isActive })),
 };
 

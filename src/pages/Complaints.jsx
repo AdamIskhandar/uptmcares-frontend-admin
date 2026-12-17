@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Inbox, Search } from 'lucide-react';
+import { Inbox, Search, X } from 'lucide-react';
 import { categoryApi, complaintApi, departmentApi } from '../api/services';
 import useApi from '../hooks/useApi';
 import { useAuth } from '../context/AuthContext';
@@ -21,8 +21,11 @@ export default function Complaints() {
   const category = params.get('category') || '';
   const department = params.get('department') || '';
   const sort = params.get('sort') || '';
-  // Department staff: '' everyone's, 'me' the ones I am handling, 'none' nobody has claimed yet
+  // Department staff: '' everyone's, 'me' the ones I am handling, 'none' nobody has claimed yet,
+  // or a staff id (opened from My team), with their name in ?staff= for the label
   const handler = isAdmin ? '' : params.get('handler') || '';
+  const staffName = params.get('staff') || '';
+  const oneStaff = Boolean(handler) && !['me', 'none'].includes(handler);
   const page = Number(params.get('page')) || 1;
   const [search, setSearch] = useState(params.get('search') || '');
   const q = useDebounced(search.trim());
@@ -58,7 +61,7 @@ export default function Complaints() {
   const hasFilters = Boolean(category || department || handler || q);
   const clearFilters = () => {
     setSearch('');
-    update({ category: '', department: '', handler: '', search: '' });
+    update({ category: '', department: '', handler: '', staff: '', search: '' });
   };
 
   return (
@@ -93,11 +96,19 @@ export default function Complaints() {
                   { value: 'me', label: 'Mine' },
                   { value: 'none', label: 'Not claimed' },
                 ].map((o) => (
-                  <button key={o.label} type="button" aria-pressed={handler === o.value} onClick={() => update({ handler: o.value })}>
+                  <button key={o.label} type="button" aria-pressed={!oneStaff && handler === o.value} onClick={() => update({ handler: o.value, staff: '' })}>
                     {o.label}
                   </button>
                 ))}
               </div>
+              {oneStaff && (
+                <span className="filter-chip">
+                  Handled by <strong>{staffName || 'this staff member'}</strong>
+                  <button type="button" aria-label="Show everyone's complaints" onClick={() => update({ handler: '', staff: '' })}>
+                    <X size={14} aria-hidden />
+                  </button>
+                </span>
+              )}
             </div>
           )}
 
